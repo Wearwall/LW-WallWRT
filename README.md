@@ -255,7 +255,7 @@ https://github.com/kenzok8/small-package.git
 
 > momo 与 RE:HomeProxy 属同类透明代理，默认只编入 RE:HomeProxy。需要切换时打开 `wall_plugins.config` 中 momo 的两行 `CONFIG_PACKAGE_*=y`，并注释掉 RE:HomeProxy 对应行。Wall-WRT 对代理插件的 DNS / 启动健壮性补丁未移植（非编译必需，移植风险大于收益）。
 
-> 构建期工具链适配：上游 `golang-values.mk` 的 `GO_DEFAULT_VERSION` 仍是 1.26，而 custom_feed 的新版本 Go 包已陆续要求 1.27（`axonhub` 的 `go.mod` 要求 `1.27.4`、`Xray-core 26.11.9` 要求 `1.27`），只写 `PKG_BUILD_DEPENDS:=golang/host` 会解析到 `go-1.26` 并报 "requires go >= 1.27 (running go 1.26.11)"。`wrt_core/modules/package_source_updates.sh` 的 `pin_custom_feed_golang_127()` 在 install feeds 前扫描整个 custom_feed，把所有仍依赖默认 `golang/host` 的 Go 包统一钉到上游自带的 `golang1.27/host`（幂等、上游默认升到 1.27 后自动停用）；`feeds/packages` 的上游包保持原样。
+> 构建期工具链适配：上游 `golang-values.mk` 的 `GO_DEFAULT_VERSION` 仍是 1.26，而 custom_feed 的新版本 Go 包已陆续要求 1.27（`Xray-core 26.11.9` 要求 `1.27`、`axonhub` 的 `go.mod` 目前已到 `>= 1.27.5`），只写 `PKG_BUILD_DEPENDS:=golang/host` 会解析到 `go-1.26` 并报 "requires go >= 1.27 (running go 1.26.11)"。两级适配：`wrt_core/modules/package_source_updates.sh` 的 `pin_custom_feed_golang_127()` 在 install feeds 前扫描整个 custom_feed，把所有仍依赖默认 `golang/host` 的 Go 包统一钉到上游自带的 `golang1.27/host`（幂等、上游默认升到 1.27 后自动停用）；`wrt_core/setup_ci_environment.sh` 再把 CI runner 预装的 `golang-1.27`（longsleep PPA 常滞后到 1.27.4）升级到 Go 官方 1.27.5 tarball——因为 `golang` 包强制 `GOTOOLCHAIN=local`，不会自动下载新工具链，否则 axonhub 会在编译阶段报 "requires go >= 1.27.5 (running go 1.27.4)"。`feeds/packages` 的其余上游包保持原样。
 
 相关增删和同步逻辑位于 `wrt_core/update.sh` 编排的 `wrt_core/modules/` 静态阶段。配置片段只选择 Kconfig，不负责 clone 仓库、修改 feeds 或安装 feeds。
 

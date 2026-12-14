@@ -43,8 +43,9 @@ pin_custom_feed_golang_127() {
     # PKG_BUILD_DEPENDS 里的 "golang%/host" 推导：只写 golang/host 的包会用
     # staging_dir/hostpkg/lib/go-1.26/bin。而 custom_feed 的新版本包已经陆续
     # 要求 Go 1.27：
-    #   axonhub 20261211      → go.mod "go 1.27.4"
     #   Xray-core 26.11.9    → go.mod "go >= 1.27"
+    #   axonhub 20261213+     → go.mod "go >= 1.27.5"（host Go 由
+    #                           setup_ci_environment.sh 升级到官方 1.27.5）
     # 该修补让 S20P-WIFI-YES 在 compile 阶段报
     # "go: ../../go.mod requires go >= 1.27.x (running go 1.26.11; GOTOOLCHAIN=local)"。
     # 逐包打补丁会反复踩坑，所以扫描整个 custom_feed，把所有仍依赖默认
