@@ -11,6 +11,40 @@ allow_arm64_golang_bootstrap() {
 }
 
 
+bump_feed_golang_127_to_1275() {
+    # immortalwrt/packages@openwrt-25.12 的 golang1.27 仍是 1.27.4，而
+    # custom_feed 的 axonhub 已把 go.mod 提到 `go >= 1.27.5`。OpenWrt 编译
+    # Go 包用的是 feed 工具链（staging_dir/hostpkg/lib/go-1.27/bin），并且
+    # golang 包强制 GOTOOLCHAIN=local，不会自动下载新版，编译期必报
+    # "requires go >= 1.27.5 (running go 1.27.4)"。系统 Go 版本不影响这里。
+    # 把 feed 的 golang1.27 从 1.27.x(<5) 升到 1.27.5，PKG_HASH 用官方
+    # go1.27.5.src.tar.gz 的 sha256（与 openwrt/packages 一致）。幂等。
+    local golang_dir="$1"
+    local makefile="$golang_dir/golang1.27/Makefile"
+    local hash=72b8bac669666b1a72706f0703babf8936f316183afd4cdc479adb2a59b34779
+    [[ -f $makefile ]] || return 0
+    local patch
+    patch=$(sed -n 's/^GO_VERSION_PATCH:=\([0-9]*\).*/\1/p' "$makefile" | head -1)
+    if [[ -z $patch ]]; then
+        echo "警告：无法读取 $makefile 的 GO_VERSION_PATCH，跳过 Go 1.27.5 对齐。" >&2
+        return 0
+    fi
+    if (( patch >= 5 )); then
+        echo "feed 的 golang1.27 已是 1.27.$patch，无需升到 1.27.5。"
+        return 0
+    fi
+    sed -i \
+        -e 's/^GO_VERSION_PATCH:=.*/GO_VERSION_PATCH:=5/' \
+        -e "s/^PKG_HASH:=.*/PKG_HASH:=$hash/" \
+        "$makefile"
+    if ! grep -q '^GO_VERSION_PATCH:=5$' "$makefile" || ! grep -q "^PKG_HASH:=$hash\$" "$makefile"; then
+        echo "错误：无法把 $makefile 升到 Go 1.27.5" >&2
+        return 1
+    fi
+    echo "已把 feed 的 golang1.27 从 1.27.$patch 升到 1.27.5（含官方 PKG_HASH）。"
+}
+
+
 update_golang() {
     local golang_dir=./feeds/packages/lang/golang
     [[ -d $golang_dir ]] || return 0
@@ -22,6 +56,7 @@ update_golang() {
     # 编译上述包时报 golang1.27/host 无规则。上游自带版本时保留完整依赖树。
     if [[ -d $golang_dir/golang1.27 ]]; then
         echo "上游已提供 golang1.27 构建依赖，跳过 golang feed 整体替换。"
+        bump_feed_golang_127_to_1275 "$golang_dir"
         if [[ -f $golang_dir/golang/Makefile ]]; then
             allow_arm64_golang_bootstrap "$golang_dir/golang/Makefile"
         fi
@@ -44,8 +79,8 @@ pin_custom_feed_golang_127() {
     # staging_dir/hostpkg/lib/go-1.26/bin。而 custom_feed 的新版本包已经陆续
     # 要求 Go 1.27：
     #   Xray-core 26.11.9    → go.mod "go >= 1.27"
-    #   axonhub 20261213+     → go.mod "go >= 1.27.5"（host Go 由
-    #                           setup_ci_environment.sh 升级到官方 1.27.5）
+    #   axonhub 20261213+     → go.mod "go >= 1.27.5"（feed 工具链由上面的
+    #                           bump_feed_golang_127_to_1275 升到 1.27.5）
     # 该修补让 S20P-WIFI-YES 在 compile 阶段报
     # "go: ../../go.mod requires go >= 1.27.x (running go 1.26.11; GOTOOLCHAIN=local)"。
     # 逐包打补丁会反复踩坑，所以扫描整个 custom_feed，把所有仍依赖默认
