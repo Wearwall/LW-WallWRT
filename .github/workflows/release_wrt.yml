@@ -120,7 +120,6 @@ jobs:
           echo "FIRMWARE_NAME_PREFIX=$FIRMWARE_PREFIX" >> $GITHUB_ENV
           # Release 标题/tag 为「品牌-型号-时间」，同日同品牌型号共用一个 Release。
           echo "RELEASE_TAG=$(firmware_release_tag "${{ inputs.model }}" "$FIRMWARE_DATE")" >> $GITHUB_ENV
-          echo "RELEASE_MATCH_PREFIX=$(firmware_release_match_prefix "${{ inputs.model }}")" >> $GITHUB_ENV
 
       - name: Pre Clone
         run: ./wrt_core/pre_clone_action.sh ${{ inputs.model }}
@@ -265,7 +264,7 @@ jobs:
         run: |
           rm -rf ./release_files
           mkdir -p ./release_files
-          find ./firmware -maxdepth 1 -type f -exec mv -f {} ./release_files/ \;
+          find ./firmware -maxdepth 1 -type f ! -iname '*bl2.bin' -exec mv -f {} ./release_files/ \;
           if [[ -n "${KMOD_ARCHIVE:-}" && -f "$KMOD_ARCHIVE" ]]; then
             mv -f "$KMOD_ARCHIVE" ./release_files/
           fi
@@ -281,21 +280,6 @@ jobs:
         run: |
           # 同日同品牌型号的多套配置并发发布到同一个 tag，脚本内部容忍 create 冲突。
           bash wrt_core/ci/publish_release.sh "$RELEASE_TAG" ./release_body.txt ./release_files
-
-      - name: Prune Old Monitored Releases
-        if: ${{ contains(fromJSON('["S20P-WIFI-YES","S20P-WIFI-OPEN"]'), inputs.model) }}
-        run: |
-          # 只按日聚合 tag（<品牌型号>-<YYYYMMDD>）保留最近 2 天；
-          # 旧格式 Release 由 consolidate_releases.py 先迁移资产再删除，避免误删产物。
-          gh release list --limit 100 --json tagName,publishedAt | \
-            jq -r --arg p "$RELEASE_MATCH_PREFIX" \
-              'map(select(.tagName | test("^" + $p + "[0-9]{8}$"))) | sort_by(.publishedAt) | reverse | .[2:] | .[].tagName' | \
-            while read -r tag; do
-              if [[ -n "$tag" ]]; then
-                echo "Deleting old release: $tag"
-                gh release delete "$tag" --cleanup-tag --yes || true
-              fi
-            done
 
       - name: Prepare Successful Build Marker
         if: ${{ inputs.build_fingerprint != '' }}
