@@ -1,33 +1,23 @@
-name: Refresh S20P releases
+name: Audit S20P themes
 on:
   push:
-    branches: [main]
     paths: ['.github/workflows/refresh-s20p.yml']
 permissions:
-  contents: write
+  contents: read
 jobs:
-  refresh:
+  audit:
     runs-on: ubuntu-latest
     steps:
-      - name: Verify firmware pairs and refresh dated assets
+      - uses: actions/checkout@v4
+      - name: Check source and manifests
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          repo="repos/$GITHUB_REPOSITORY/releases"
+          git grep -inI -E 'maofan|猫点饭' -- . ':!.github/workflows/refresh-s20p.yml' || true
           for date in 20261212 20261214; do
-            gh api "$repo/tags/LongWu-S20P-$date" > "$date.json"
-            jq -e '.assets | map(select(.name|endswith("-squashfs-sysupgrade.bin"))) | length > 0' "$date.json"
-            jq -r '.assets[].name' "$date.json" > "$date.names"
-            while read -r fw; do
-              grep -Fxq "${fw%-squashfs-sysupgrade.bin}.manifest" "$date.names"
-            done < <(grep -- '-squashfs-sysupgrade.bin$' "$date.names")
+            gh release download "LongWu-S20P-$date" -p '*.manifest'
           done
-          for id in 880288611 880594546 880340459 880840316 869900070 869900085 870467761; do
-            if jq -s -e --argjson id "$id" 'any(.[].assets[]; .id == $id and (.name|endswith("-uartboot-bl2.bin")))' *.json; then
-              gh api -X DELETE "$repo/assets/$id"
-            fi
-          done
-          for date in 20261212 20261214; do
-            gh api "$repo/tags/LongWu-S20P-$date" | jq -e 'all(.assets[]; .name|endswith("bl2.bin")|not)'
-          done
+          test "$(ls *.manifest | wc -l)" = 9
+          grep -HiE '^luci-theme-|maofan' *.manifest | tee -a "$GITHUB_STEP_SUMMARY"
+          ! grep -qi maofan *.manifest || exit 1
