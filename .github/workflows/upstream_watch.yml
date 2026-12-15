@@ -3,26 +3,8 @@ run-name: Upstream Watch - ${{ inputs.model || 'scheduled' }}
 
 on:
   schedule:
-    - cron: "17 */6 * * *"
-  push:
-    branches:
-      - main
-    paths:
-      - "wrt_core/deconfig/S20P-WIFI-YES.config"
-      - "wrt_core/deconfig/S20P-WIFI-OPEN.config"
-      - "wrt_core/compilecfg/S20P-WIFI-YES.ini"
-      - "wrt_core/compilecfg/S20P-WIFI-OPEN.ini"
-      - "wrt_core/deconfig/compile_base.config"
-      - "wrt_core/deconfig/fragments/**"
-      - "wrt_core/modules/**"
-      - "wrt_core/patches/**"
-      - "wrt_core/packages/**"
-      - "wrt_core/update.sh"
-      - "wrt_core/pre_clone_action.sh"
-      - "wrt_core/ci/detect_upstream_changes.sh"
-      - "build.sh"
-      - ".github/workflows/release_wrt.yml"
-      - ".github/workflows/upstream_watch.yml"
+    # 北京时间每月 5 日 08:17
+    - cron: "17 0 5 * *"
   workflow_dispatch:
     inputs:
       model:
@@ -62,7 +44,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           WATCH_MODEL: ${{ inputs.model || 'all' }}
-          FORCE_BUILD: ${{ inputs.force_build || false }}
+          FORCE_BUILD: ${{ github.event_name == 'schedule' || inputs.force_build || false }}
         run: |
           echo '| Config | Branch | Commit | Action |' >> "$GITHUB_STEP_SUMMARY"
           echo '| --- | --- | --- | --- |' >> "$GITHUB_STEP_SUMMARY"
