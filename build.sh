@@ -633,7 +633,31 @@ if [[ $Dev == bq3588c_immwrt ]]; then
     python3 target/linux/rockchip/image/bq3588c_loader.py "$BQ3588C_RKDEV_BUNDLE"
 fi
 verify_expected_kernel_version "$EXPECTED_KERNEL" "$target_makefile"
+# S20P: pin Maofan 1.3.0 for both Wi-Fi variants.
+maofan_packages=()
+if [[ $Dev == S20P-WIFI-YES || $Dev == S20P-WIFI-OPEN ]]; then
+    maofan_packages=(maofan-data luci-app-maofan luci-theme-maofan)
+    maofan_src=$(mktemp -d)
+    git -C "$maofan_src" init -q
+    git -C "$maofan_src" fetch --depth=1 https://github.com/huladabang/luci-theme-maofan.git 89b5af1e742555a44489b7154c128337ea28db13
+    git -C "$maofan_src" checkout -q --detach FETCH_HEAD
+    mkdir -p package/maofan files/etc/uci-defaults
+    for pkg in "${maofan_packages[@]}"; do
+        test -f "$maofan_src/packages/$pkg/Makefile"
+        cp -a "$maofan_src/packages/$pkg" package/maofan/
+        printf '\nCONFIG_PACKAGE_%s=y\n' "$pkg" >> .config
+    done
+    rm -rf -- "$maofan_src"
+    cat > files/etc/uci-defaults/zzzz-s20p-maofan <<'EOF'
+#!/bin/sh
+uci set luci.main.mediaurlbase='/luci-static/maofan' && uci commit luci
+EOF
+    chmod 755 files/etc/uci-defaults/zzzz-s20p-maofan
+fi
 make defconfig
+for pkg in "${maofan_packages[@]}"; do
+    grep -Fxq "CONFIG_PACKAGE_$pkg=y" .config || { echo "Missing Maofan package: $pkg" >&2; exit 1; }
+done
 verify_apk_config
 if [[ $Dev == bq3588c_immwrt ]]; then
     for option in TARGET_rockchip_armv8_DEVICE_bearkey_bq3588c TARGET_ROOTFS_EXT4FS \
