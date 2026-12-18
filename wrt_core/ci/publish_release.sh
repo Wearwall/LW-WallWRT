@@ -25,44 +25,33 @@ if [[ ! -d $files_dir ]]; then
     exit 1
 fi
 
-release_exists() {
-    gh release view "$tag" --json tagName >/dev/null 2>&1
-}
-
-create_args=(--title "$tag" --notes-file "$body")
-if [[ -n ${GITHUB_SHA:-} ]]; then
-    create_args+=(--target "$GITHUB_SHA")
-fi
-
-for attempt in 1 2 3 4 5; do
-    if release_exists; then
-        break
-    fi
-    if gh release create "$tag" "${create_args[@]}" >/dev/null 2>&1; then
-        break
-    fi
-    # 另一个机型的构建可能刚刚创建了同一个 tag，视为成功。
-    if release_exists; then
-        break
-    fi
-    echo "等待日聚合 Release $tag 就绪（第 $attempt 次）..." >&2
-    sleep 3
+repo="repos/${GH_REPO:?}"
+ref="$repo/git/ref/tags/$tag"
+# 同日并发任务只创建一次标签，永不移动已有标签。
+for attempt in 1 2 3; do
+    if gh api "$ref" --jq .object.sha; then break; fi
+    gh api "$repo/git/refs" -f "ref=refs/tags/$tag" -f "sha=${GITHUB_SHA:?}" --jq .object.sha || :
+    if gh api "$ref" --jq .object.sha; then break; fi
+    sleep 4
 done
-if ! release_exists; then
-    echo "错误：无法创建或找到 Release $tag" >&2
-    exit 1
-fi
-
-# body 是静态说明（不含插件列表、单次构建的源码/内核等易变信息），
-# 多个并发 run 写入同一内容不会互相污染。
-gh release edit "$tag" --notes-file "$body"
+gh api "$ref" --jq .object.sha || { echo "::error::无法验证标签 $tag"; exit 1; }
 
 mapfile -d '' files < <(find "$files_dir" -maxdepth 1 -type f -print0 | sort -z)
 if (( ${#files[@]} == 0 )); then
     echo "错误：$files_dir 中没有可上传的文件" >&2
     exit 1
 fi
+for attempt in 1 2 3 4 5; do
+    if gh release view "$tag" --json tagName; then break; fi
+    if gh release create "$tag" --verify-tag --title "$tag" --notes-file "$body"; then break; fi
+    sleep 4
+done
+gh release view "$tag" --json url
 printf '发布到 %s 的文件：\n' "$tag"
 printf '  %s\n' "${files[@]}"
-gh release upload "$tag" "${files[@]}" --clobber
+for attempt in 1 2 3; do
+    if gh release upload "$tag" "${files[@]}" --clobber; then break; fi
+    if (( attempt == 3 )); then exit 1; fi
+    sleep 5
+done
 echo "已发布 ${#files[@]} 个文件到 $tag。"
