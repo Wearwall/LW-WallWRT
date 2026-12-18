@@ -30,6 +30,9 @@ on:
         default: ""
   workflow_call:
     inputs:
+      rebuild_date:
+        type: string
+        default: ""
       model:
         required: true
         type: string
@@ -51,6 +54,8 @@ on:
         default: ""
 
 env:
+  REBUILD_DATE: ${{ inputs.rebuild_date }}
+  REBUILD_SHA: ${{ inputs.upstream_sha }}
   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   CCACHE_MAXSIZE: 2G
   CCACHE_COMPRESS: "true"
@@ -115,6 +120,11 @@ jobs:
           source wrt_core/ci/firmware_naming.sh
           export FIRMWARE_DATE=$(TZ=UTC-8 date +"%Y%m%d")
           export BUILD_NUMBER="${GITHUB_RUN_NUMBER:-local}"
+          if [[ -n "$REBUILD_DATE" ]]; then
+            [[ "$REBUILD_DATE" =~ ^[0-9]{8}$ && "$REBUILD_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
+            export FIRMWARE_DATE="$REBUILD_DATE"
+            export BUILD_NUMBER="rebuild-$GITHUB_RUN_ID"
+          fi
           FIRMWARE_PREFIX=$(firmware_name_prefix "${{ inputs.model }}" "$FIRMWARE_DATE" "$BUILD_NUMBER")
           echo "FIRMWARE_PREFIX=$FIRMWARE_PREFIX" >> $GITHUB_ENV
           echo "FIRMWARE_NAME_PREFIX=$FIRMWARE_PREFIX" >> $GITHUB_ENV
@@ -122,7 +132,14 @@ jobs:
           echo "RELEASE_TAG=$(firmware_release_tag "${{ inputs.model }}" "$FIRMWARE_DATE")" >> $GITHUB_ENV
 
       - name: Pre Clone
-        run: ./wrt_core/pre_clone_action.sh ${{ inputs.model }}
+        run: |
+          if [[ -n "$REBUILD_DATE" ]]; then
+            printf '\nCOMMIT_HASH=%s\n' "$REBUILD_SHA" >> "wrt_core/compilecfg/${{ inputs.model }}.ini"
+          fi
+          ./wrt_core/pre_clone_action.sh ${{ inputs.model }}
+          if [[ -n "$REBUILD_DATE" ]]; then
+            git -C action_build fetch --depth=1 origin "$REBUILD_SHA"
+          fi
 
       - name: Cache Dependencies
         uses: actions/cache@v6.1.0
@@ -271,6 +288,27 @@ jobs:
           if ! find ./release_files -maxdepth 1 -type f -print -quit | grep -q .; then
             echo "No release files were prepared" >&2
             exit 1
+          fi
+
+      - name: Back up release files
+        uses: actions/upload-artifact@v4
+        with:
+          name: firmware-${{ inputs.model }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: release_files/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+
+      - name: Verify S20P firmware
+        if: startsWith(inputs.model, 'S20P-')
+        run: |
+          test -s ./release_files/*-sysupgrade.bin
+          for pkg in luci-theme-maofan luci-app-maofan maofan-data; do
+            grep -E "^$pkg[[:space:]]" ./release_files/*.manifest
+          done
+          if [[ -n "$REBUILD_DATE" ]]; then
+            test "$(git -C action_build rev-parse HEAD)" = "$REBUILD_SHA"
+            printf '\n标注 rebuild 的文件为按 %s 源码重编的猫点饭版，非原始二进制。构建记录 %s/%s/actions/runs/%s\n' "$REBUILD_DATE" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" >> release_body.txt
           fi
 
       - name: Release Firmware
