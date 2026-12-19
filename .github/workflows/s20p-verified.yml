@@ -1,0 +1,76 @@
+name: S20P verified release
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/s20p-verified.yml']
+permissions:
+  actions: write
+  contents: write
+jobs:
+  reserve:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify daily tag before compilation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=LongWu-S20P-$(TZ=Asia/Shanghai date +%Y%m%d)
+          repo="repos/$GITHUB_REPOSITORY/git"
+          gh api "$repo/ref/tags/$tag" || gh api "$repo/refs" -f "ref=refs/tags/$tag" -f "sha=$GITHUB_SHA"
+          gh api "$repo/ref/tags/$tag" --jq .object.sha
+  build:
+    needs: reserve
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [S20P-WIFI-YES, S20P-WIFI-OPEN]
+    uses: ./.github/workflows/release_wrt.yml
+    with:
+      model: ${{ matrix.model }}
+    secrets: inherit
+  verify:
+    needs: build
+    if: always() && !cancelled()
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [S20P-WIFI-YES, S20P-WIFI-OPEN]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check backup against GitHub assets and retry incomplete uploads
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODEL: ${{ matrix.model }}
+        run: |
+          set -euo pipefail
+          name=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[].name' | grep "^firmware-$MODEL-$GITHUB_RUN_ID-" | sort -V | tail -1)
+          test -n "$name"
+          gh run download "$GITHUB_RUN_ID" -n "$name" -D backup
+          test -s backup/*-sysupgrade.bin
+          test -s backup/*.manifest
+          for pkg in luci-theme-maofan luci-app-maofan maofan-data daed luci-app-daede luci-app-quickstart-network; do
+            grep -E "^$pkg[[:space:]]" backup/*.manifest
+          done
+          fw=$(basename backup/*-sysupgrade.bin)
+          [[ $fw =~ ^LongWu-S20P-ImmortalWrt-(Closed|Open)-([0-9]{8})-[0-9]+-squashfs-sysupgrade.bin$ ]]
+          tag=LongWu-S20P-${BASH_REMATCH[2]}
+          mkdir checked
+          cp backup/*-sysupgrade.bin backup/*.manifest checked/
+          verify() {
+            gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" > release.json || return 1
+            for file in checked/*; do
+              digest=$(sha256sum "$file" | cut -d' ' -f1)
+              jq -e --arg n "${file##*/}" --arg d "sha256:$digest" 'any(.assets[]; .name==$n and .state=="uploaded" and .digest==$d)' release.json || return 1
+            done
+          }
+          for delay in 0 15 30; do
+            sleep "$delay"
+            if verify; then break; fi
+            bash wrt_core/ci/publish_release.sh "$tag" wrt_core/ci/release_body.txt checked || continue
+          done
+          verify
+          sha256sum checked/* >> "$GITHUB_STEP_SUMMARY"
+          gh release view "$tag" --json url --jq .url >> "$GITHUB_STEP_SUMMARY"
