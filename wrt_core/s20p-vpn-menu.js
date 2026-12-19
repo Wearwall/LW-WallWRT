@@ -6,7 +6,7 @@
 				return list.parentElement.querySelector('a').textContent.trim().toLowerCase() === 'vpn';
 			});
 			if (vpn) {
-				var names = ['rehomeproxy', 'homeproxy', 'fullcomboshark', 'fchomo', 'honk', 'openclash', 'nikkirs'];
+				var names = ['rehomeproxy', 'homeproxy', 'fullcomboshark', 'fchomo', 'honk', 'openclash', 'nikkirs', 'daede', 'daed', 'dae'];
 				root.querySelectorAll('a[href*="/admin/services/"]').forEach(function(link) {
 					var slug = link.getAttribute('href').split('/admin/services/')[1].split(/[/?#]/)[0];
 					var key = function(s) { return s.toLowerCase().replace(/[^a-z0-9]/g, ''); };
