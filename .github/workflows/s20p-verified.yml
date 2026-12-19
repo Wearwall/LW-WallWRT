@@ -1,9 +1,6 @@
 name: S20P verified release
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/s20p-verified.yml']
 permissions:
   actions: write
   contents: write
