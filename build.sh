@@ -634,9 +634,27 @@ if [[ $Dev == bq3588c_immwrt ]]; then
 fi
 verify_expected_kernel_version "$EXPECTED_KERNEL" "$target_makefile"
 # S20P: pin Maofan 1.3.0 for both Wi-Fi variants.
+s20p_excluded=()
 maofan_packages=()
 if [[ $Dev == S20P-WIFI-YES || $Dev == S20P-WIFI-OPEN ]]; then
     maofan_packages=(maofan-data luci-app-maofan luci-theme-maofan)
+    s20p_excluded=(luci-theme-argon luci-app-argon-config luci-i18n-argon-config-zh-cn
+        luci-theme-aurora luci-app-aurora-config luci-i18n-aurora-config-zh-cn
+        easytier luci-app-easytier luci-i18n-easytier-zh-cn
+        tingreader luci-app-tingreader luci-i18n-tingreader-zh-cn
+        vlmcsd luci-app-vlmcsd luci-i18n-vlmcsd-zh-cn
+        quickstart luci-app-quickstart luci-i18n-quickstart-zh-cn luci-app-netwiz)
+    for pkg in "${s20p_excluded[@]}"; do
+        sed -i -E "/^(# )?CONFIG_PACKAGE_${pkg}(=| )/d" .config
+        printf '\n# CONFIG_PACKAGE_%s is not set\n' "$pkg" >> .config
+    done
+
+    # Standalone network wizard with its own procd backend, without the dashboard.
+    guide=package/luci-app-quickstart-network
+    mkdir -p "$guide"
+    cp -a "$BASE_PATH/packages/luci-app-quickstart-network/." "$guide/"
+    sed -i 's/"网络向导", 2/"向导", 2/' "$guide/files/quickstart_network.lua"
+    printf '\nCONFIG_PACKAGE_luci-app-quickstart-network=y\n' >> .config
     maofan_src=$(mktemp -d)
     git -C "$maofan_src" init -q
     git -C "$maofan_src" fetch --depth=1 https://github.com/huladabang/luci-theme-maofan.git 89b5af1e742555a44489b7154c128337ea28db13
@@ -647,14 +665,31 @@ if [[ $Dev == S20P-WIFI-YES || $Dev == S20P-WIFI-OPEN ]]; then
         cp -a "$maofan_src/packages/$pkg" package/maofan/
         printf '\nCONFIG_PACKAGE_%s=y\n' "$pkg" >> .config
     done
+    menu=package/maofan/luci-theme-maofan/htdocs/luci-static/resources/menu-maofan.js
+    grep -Fq 'this.renderModeMenu(tree);' "$menu"
+    sed -i "/this\.renderModeMenu(tree);/r $BASE_PATH/s20p-vpn-menu.js" "$menu"
+    grep -Fq 'vpn.appendChild' "$menu"
+    sed -i "s/option brand_title .*/option brand_title 'Wall-WRT'/" package/maofan/maofan-data/root/etc/config/maofan
     rm -rf -- "$maofan_src"
     cat > files/etc/uci-defaults/zzzz-s20p-maofan <<'EOF'
 #!/bin/sh
+if [ -z "$(uci -q get maofan.main.brand_title)" ]; then
+    uci set maofan.main.brand_title='Wall-WRT' && uci commit maofan
+fi
 uci set luci.main.mediaurlbase='/luci-static/maofan' && uci commit luci
 EOF
     chmod 755 files/etc/uci-defaults/zzzz-s20p-maofan
 fi
 make defconfig
+if (( ${#s20p_excluded[@]} )); then
+    grep -Fxq 'CONFIG_PACKAGE_luci-app-quickstart-network=y' .config || { echo "Missing S20P network wizard" >&2; exit 1; }
+    for pkg in "${s20p_excluded[@]}"; do
+        if grep -Fxq "CONFIG_PACKAGE_$pkg=y" .config; then
+            echo "Unexpected S20P package: $pkg" >&2
+            exit 1
+        fi
+    done
+fi
 for pkg in "${maofan_packages[@]}"; do
     grep -Fxq "CONFIG_PACKAGE_$pkg=y" .config || { echo "Missing Maofan package: $pkg" >&2; exit 1; }
 done
