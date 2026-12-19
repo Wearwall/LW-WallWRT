@@ -13,5 +13,12 @@
 					if (names.includes(key(slug)) || names.includes(key(link.textContent)))
 						vpn.appendChild(link.parentElement);
 				});
+				// Sort translated labels by character count, keeping ties in menu order.
+				var items = Array.from(vpn.children);
+				var lengthOf = function(item) {
+					return Array.from(item.querySelector('a').textContent.trim()).length;
+				};
+				items.sort(function(a, b) { return lengthOf(a) - lengthOf(b); });
+				items.forEach(function(item) { vpn.appendChild(item); });
 			}
 		}
