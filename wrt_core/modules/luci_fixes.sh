@@ -89,6 +89,8 @@ apply_menu_label_overrides() {
     local entry msgid label lua_file po_file hits failed=0
     for entry in "${menu_labels[@]}"; do
         IFS='|' read -r msgid label lua_file po_file <<< "$entry"
+        # Only the full QuickStart stack has this controller.
+        if [[ $msgid == NetworkGuide && ${LUCI_STACK:-none} != istore ]]; then continue; fi
         hits=0
         _luci_label_patch_lua "$lua_file" "$msgid" "$label" && hits=$((hits + 1))
         _luci_label_patch_po "$po_file" "$msgid" "$label" && hits=$((hits + 1))
