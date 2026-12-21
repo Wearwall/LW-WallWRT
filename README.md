@@ -6,8 +6,8 @@
 
 | 配置名 | 机型 | 驱动 / 加速 | 源码 |
 | --- | --- | --- | --- |
-| `S20P-WIFI-YES` | 龙物 S20P（AX6000） | 闭源 mtwifi + HNAT | `chasey-dev/immortalwrt-mt798x-rebase` 25.12 |
-| `S20P-WIFI-OPEN` | 龙物 S20P（AX6000） | 开源 mt76 | `VIKINGYFY/immortalwrt` owrt (6.18) |
+| `S20P-WIFI-Closed` | 龙物 S20P | 闭源 MTwifi + HNAT | `基于chasey-dev/immortalwrt-mt798x-rebase` 25.12 |
+| `S20P-WIFI-OPEN` | 龙物 S20P | 开源 MT76 | `基于VIKINGYFY/immortalwrt` owrt (6.18) |
 
 > **2 套配置均默认编译 Honk**（`honk` 片段），由 `kenzok8/openwrt-honk` 提供**预编译 core**（按 aarch64 架构解压发布包，无需本地 Rust/BPF 工具链），Doona 管理界面默认监听 `127.0.0.1:9527`。内核侧开启 `DEBUG_INFO_BTF` / `BPF_EVENTS` / `CGROUP_BPF` / `XDP_SOCKETS` 等 eBPF 前置，由 `verify_honk_config()` 在 `make defconfig` 后逐项校验。
 
@@ -33,14 +33,12 @@
 > 首次开机请立即修改后台密码。Release 正文同步给出 WiFi 密码、LAN 地址和主机名。
 
 ### 默认 WiFi
+首次开机建议修改 WiFi 密码。
 
 | 频段 | SSID | 密码 |
 | --- | --- | --- |
 | 2.4G | `XWall` | `12345678` |
 | 5G | `XWall-5G` | `12345678` |
-| 6G（仅驱动兜底值） | `XWall-6E` | `12345678` |
-
-> S20P 无 6GHz 射频，`XWall-6E` 只是驱动兜底命名。首次开机建议修改 WiFi 密码。
 
 ## 内置插件清单
 
@@ -48,7 +46,7 @@
 
 | 分类 | 插件 / 菜单 |
 | --- | --- |
-| 代理与隧道 | RE:HomeProxy、Honk（Doona 界面 `127.0.0.1:9527`）、FullCombo Shark（mihomo + fchomo）、Nikki RS、OpenClash、Tailscale、Cloudflared、EasyTier、Axonhub、WireGuard、AdGuardHome |
+| 代理与隧道 | RE:HomeProxy、Honk（Doona界面）、FullCombo Shark（mihomo + fchomo）、Nikki RS、OpenClash、Tailscale、Cloudflared、EasyTier、Axonhub、WireGuard、AdGuardHome |
 | 网络与加速 | TurboACC MTK、EQoS / EQoS-MTK、FullConeNAT Sonic、UPnP、vlmcsd、Lucky、autoreboot、WOL Ultra |
 | 容器与商店 | 容器（Dockerman）、docker-compose、商店（iStore）、QuickStart 首页 |
 | 存储与终端 | Samba4、mini 磁盘管理、TTYD、tingreader |
